@@ -82,8 +82,7 @@ function AppShell() {
           </div>
         </div>
         <footer>
-          StickBreak Quest — Prototype v8 (clickable demo, backend nahi hai; coins/streak is browser mein save
-          hote hain)
+          StickBreak Quest — guest mode mein data is browser mein save hota hai; login par cloud sync hota hai.
           <br />
           Ye wellness tool hai, medical diagnosis nahi.
         </footer>

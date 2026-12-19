@@ -432,6 +432,8 @@ export function buildWorld(
 
   function setObjective(n: number): void {
     objective = n;
+    // Refill hearts at every new mission/objective start (4 at L4+).
+    hearts = maxHearts;
     refreshHud();
     if (OBJECTIVES[n]) showMsg("🎯 Naya mission!");
   }

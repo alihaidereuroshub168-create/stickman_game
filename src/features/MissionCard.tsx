@@ -45,8 +45,6 @@ const CAM_UNAVAILABLE_NOTE =
   "⚠️ Is browser mein camera nahi khul sakta. Keyboard/buttons se pura mission chalega.";
 const CAM_DENIED_NOTE =
   "⚠️ Camera permission nahi mili. Koi baat nahi — keyboard/buttons se pura mission chalega. Full version mein bhi keyboard mode fallback hoga.";
-const CAM_AI_FAILED_NOTE =
-  "⚠️ Camera AI load nahi hua. Keyboard/buttons se pura mission chalega — page reload karke phir try kar sakte ho.";
 
 const CAM_START_LABEL = "📷 Camera on karo — movements count karo";
 const CAM_STOP_LABEL = "⏹️ Camera band karo";
@@ -365,16 +363,58 @@ export default function MissionCard() {
     setCamNote(CAM_LOADING_NOTE);
     setCamPhase("loading");
 
+    const fail = (stage: string, err?: unknown) => {
+      console.error(`camera: FAILED at ${stage}`, err);
+      if (session === sessionRef.current) {
+        const stream = camStreamRef.current;
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        camStreamRef.current = null;
+        const video = camVideoRef.current;
+        if (video) video.srcObject = null;
+        const lm = landmarkerRef.current;
+        landmarkerRef.current = null;
+        if (lm) {
+          try {
+            lm.close();
+          } catch {
+            // ignore
+          }
+        }
+        detectorRef.current = null;
+        setCamPhase("off");
+        setCamNote(
+          `⚠️ Camera AI load nahi hua (stage: ${stage}). Keyboard/buttons se pura mission chalega — page reload karke phir try kar sakte ho.`,
+        );
+        setCamOpen(true);
+      }
+    };
+
+    const withTimeout = <T,>(p: Promise<T>, ms: number, label: string): Promise<T> =>
+      Promise.race([
+        p,
+        new Promise<T>((_, reject) =>
+          window.setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms),
+        ),
+      ]);
+
+    // Stage 1: getUserMedia (permission + stream)
     let stream: MediaStream;
     try {
+      console.log("camera: requesting stream...");
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        stream = await withTimeout(
+          navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+          }),
+          15000,
+          "getUserMedia",
+        );
+      } catch (e) {
+        console.log("camera: ideal constraints failed, trying basic video", e);
+        stream = await withTimeout(navigator.mediaDevices.getUserMedia({ video: true }), 15000, "getUserMedia");
       }
-    } catch {
+    } catch (err) {
+      console.error("camera: stream FAILED", err);
       if (session === sessionRef.current) {
         setCamPhase("off");
         setCamNote(CAM_DENIED_NOTE);
@@ -386,28 +426,46 @@ export default function MissionCard() {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
+    console.log("camera: stream ok");
     camStreamRef.current = stream;
     const video = camVideoRef.current;
     if (video) {
       video.srcObject = stream;
       try {
-        await video.play();
-      } catch {
-        // muted autoplay usually resolves; the loop below waits for readyState anyway
+        await withTimeout(video.play(), 5000, "video.play");
+      } catch (e) {
+        console.log("camera: video.play warning", e);
       }
     }
 
+    // Stage 2-4: module, wasm, landmarker
     let landmarker: HandLandmarker;
     try {
-      // Local, self-hosted assets only: no CDN, no API key, no cloud inference.
-      // HAND mode (Phase 4B): HandLandmarker + hand_landmarker.task; the pose model is NOT loaded here.
-      const { FilesetResolver, HandLandmarker } = await import("@mediapipe/tasks-vision");
+      console.log("camera: loading mediapipe module...");
+      const { FilesetResolver, HandLandmarker } = await withTimeout(
+        import("@mediapipe/tasks-vision"),
+        15000,
+        "import tasks-vision",
+      );
       if (session !== sessionRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      console.log("camera: module ok");
+
+      console.log("camera: init wasm...");
       const base = import.meta.env.BASE_URL;
-      const fileset = await FilesetResolver.forVisionTasks(`${base}mediapipe-wasm`);
+      const fileset = await withTimeout(
+        FilesetResolver.forVisionTasks(`${base}mediapipe-wasm`),
+        15000,
+        "wasm init",
+      );
+      if (session !== sessionRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      console.log("camera: wasm ok");
+
       const common = {
         runningMode: "VIDEO" as const,
         numHands: 1,
@@ -416,27 +474,31 @@ export default function MissionCard() {
         minTrackingConfidence: HAND_CONFIG.minTrackingConfidence,
       };
       const modelAssetPath = `${base}models/hand_landmarker.task`;
+
+      console.log("camera: creating landmarker (GPU)...");
       try {
-        landmarker = await HandLandmarker.createFromOptions(fileset, {
-          ...common,
-          baseOptions: { modelAssetPath, delegate: "GPU" },
-        });
-      } catch {
-        landmarker = await HandLandmarker.createFromOptions(fileset, {
-          ...common,
-          baseOptions: { modelAssetPath, delegate: "CPU" },
-        });
+        landmarker = await withTimeout(
+          HandLandmarker.createFromOptions(fileset, {
+            ...common,
+            baseOptions: { modelAssetPath, delegate: "GPU" },
+          }),
+          15000,
+          "landmarker GPU",
+        );
+      } catch (e) {
+        console.log("camera: GPU failed, trying CPU", e);
+        landmarker = await withTimeout(
+          HandLandmarker.createFromOptions(fileset, {
+            ...common,
+            baseOptions: { modelAssetPath, delegate: "CPU" },
+          }),
+          15000,
+          "landmarker CPU",
+        );
       }
     } catch (err) {
-      console.error("Camera AI could not start:", err);
-      if (session === sessionRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        camStreamRef.current = null;
-        if (video) video.srcObject = null;
-        setCamPhase("off");
-        setCamNote(CAM_AI_FAILED_NOTE);
-        setCamOpen(true);
-      }
+      console.error("camera: AI FAILED", err);
+      fail(err instanceof Error ? err.message : "unknown", err);
       return;
     }
     if (session !== sessionRef.current) {
@@ -449,6 +511,7 @@ export default function MissionCard() {
       return;
     }
 
+    console.log("camera: landmarker ready");
     landmarkerRef.current = landmarker;
     detectorRef.current = new GestureMovementDetector();
     setCamPhase("ready");

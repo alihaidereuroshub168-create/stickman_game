@@ -36,12 +36,14 @@ export default function LeaderboardCard() {
           setIsDemo(true);
         } else {
           setRows(
-            data.map((r) => ({
-              id: r.id,
-              display_name: r.display_name,
-              breaks_today: r.breaks_today ?? 0,
-              streak: r.streak ?? 0,
-            })),
+            data
+              .map((r) => ({
+                id: r.id,
+                display_name: r.display_name,
+                breaks_today: r.breaks_today ?? 0,
+                streak: r.streak ?? 0,
+              }))
+              .sort((a, b) => b.breaks_today - a.breaks_today || b.streak - a.streak),
           );
           setIsDemo(false);
         }
@@ -74,7 +76,7 @@ export default function LeaderboardCard() {
     { name: "Hamza (tum)", breaks: breaksToday, streak },
     { name: "Sara", breaks: 3, streak: 6 },
     { name: "Usman", breaks: 2, streak: 3 },
-  ];
+  ].sort((a, b) => b.breaks - a.breaks || b.streak - a.streak);
 
   return (
     <section className="card">
