@@ -74,7 +74,8 @@ function drawHandSkeleton(
   if (!landmarks || landmarks.length < 21) return;
   const ok = (i: number) => {
     const p = landmarks[i];
-    return !!p && (p.visibility === undefined || p.visibility >= HAND_CONFIG.minVisibility);
+    // MediaPipe hand landmarks carry no visibility; gate only on finite x/y.
+    return !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
   };
   ctx.lineCap = "round";
   ctx.lineWidth = Math.max(3, width / 140);
@@ -533,7 +534,7 @@ export default function MissionCard() {
             const res = lm.detectForVideo(v, now);
             const first = res.landmarks && res.landmarks[0];
             if (first && first.length) {
-              landmarks = first.map((p) => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility }));
+              landmarks = first.map((p) => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility ?? undefined }));
             }
           } catch {
             landmarks = null;

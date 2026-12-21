@@ -67,7 +67,7 @@ export const HAND_CONNECTIONS: [number, number][] = [
 ];
 
 export type HandConfig = {
-  /** Landmarks with visibility below this value are ignored. */
+  /** @deprecated Hand landmarks do not carry visibility; kept for config compat, not used as a gate. */
   minVisibility: number;
   /** Gesture must be held this long (same gesture in consecutive frames) before it fires once. */
   holdMs: number;
@@ -128,13 +128,14 @@ const NEEDED: number[] = [
 
 const dist = (a: HandLandmark, b: HandLandmark): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** True when the hand has 21 usable landmarks (for the "hand detected" status). */
-export function isHandUsable(landmarks: HandLandmark[] | null | undefined, minVisibility = HAND_CONFIG.minVisibility): boolean {
+/** True when the hand has 21 usable landmarks (for the "hand detected" status).
+ *  MediaPipe HandLandmarker does NOT populate per-landmark visibility (it is a pose-model field),
+ *  so usability must NOT gate on visibility — only on 21 finite x/y landmarks. */
+export function isHandUsable(landmarks: HandLandmark[] | null | undefined, _minVisibility = HAND_CONFIG.minVisibility): boolean {
   if (!landmarks || landmarks.length < 21) return false;
   for (const i of NEEDED) {
     const p = landmarks[i];
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
-    if (p.visibility !== undefined && p.visibility < minVisibility) return false;
   }
   return true;
 }
