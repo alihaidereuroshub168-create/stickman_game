@@ -360,7 +360,8 @@ export function buildMission(canvas: HTMLCanvasElement, hooks: MissionHooks): Mi
     if (invincible > 0) invincible = Math.max(0, invincible - dt);
     if (player.y > 0 || player.vy > 0) {
       player.y += player.vy * dt;
-      player.vy -= 1.92 * dt;
+      // Gravity is an acceleration: per-frame 0.032 × 60 × 60 = 115.2 units/s².
+      player.vy -= 115.2 * dt;
       if (player.y <= 0) {
         player.y = 0;
         player.vy = 0;
