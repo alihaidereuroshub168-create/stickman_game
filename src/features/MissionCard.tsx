@@ -110,11 +110,15 @@ function successMsg(total: number): ReactNode {
 export default function MissionCard() {
   const { missionUnlocked, completeMission } = useApp();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<MissionController | null>(null);
   const completeRef = useRef(completeMission);
   completeRef.current = completeMission;
 
   const [mode, setMode] = useState<"idle" | "playing" | "complete">("idle");
+  /* full screen mission: native Fullscreen API, or a fixed overlay when the browser refuses */
+  const [fsActive, setFsActive] = useState(false);
+  const [fsFallback, setFsFallback] = useState(false);
   const [renderFailed, setRenderFailed] = useState(false);
   const [reps, setReps] = useState<Reps>(ZERO_REPS);
   const [gameCoins, setGameCoins] = useState(0);
@@ -311,6 +315,65 @@ export default function MissionCard() {
 
   const act = (kind: ActionKind) => controllerRef.current?.doAction(kind);
 
+  /* the shell holds the canvas and the camera panel together, so the video element is never
+     re-parented and the stream keeps running when the layout goes full screen */
+  const enterFullscreen = () => {
+    const el = shellRef.current;
+    if (!el) return;
+    setFsActive(true);
+    setFsFallback(false);
+    try {
+      const p = el.requestFullscreen?.();
+      if (p && typeof p.catch === "function") p.catch(() => setFsFallback(true));
+      else if (!p) setFsFallback(true);
+    } catch {
+      setFsFallback(true);
+    }
+  };
+
+  const exitFullscreen = () => {
+    if (document.fullscreenElement) {
+      try {
+        void document.exitFullscreen?.().catch(() => undefined);
+      } catch {
+        // already out of full screen
+      }
+    }
+    setFsActive(false);
+    setFsFallback(false);
+  };
+
+  /* Esc leaves native full screen by itself; this also handles the CSS fallback mode. */
+  useEffect(() => {
+    if (!fsActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        exitFullscreen();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fsActive]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setFsActive(false);
+        setFsFallback(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  /* page scroll lock only for the CSS overlay fallback (native full screen blocks it already) */
+  useEffect(() => {
+    if (!(fsActive && fsFallback)) return;
+    document.body.classList.add("fs-lock");
+    return () => document.body.classList.remove("fs-lock");
+  }, [fsActive, fsFallback]);
+
   const startMission = () => {
     const controller = controllerRef.current;
     if (!missionUnlocked || !controller || playing) return;
@@ -321,6 +384,7 @@ export default function MissionCard() {
     setEarned(0);
     setMode("playing");
     controller.start();
+    enterFullscreen();
   };
 
   const stopCamera = () => {
@@ -580,6 +644,11 @@ export default function MissionCard() {
         hath ka gesture hi movement hai: ✊ fist = Squat/Jump, ✌️ peace = Side-bend, 🖐️ open palm =
         Arm-raise, 👍 thumbs up = Shoulder-roll.
       </p>
+      <div
+        className={"missionShell" + (fsActive ? " is-fs" : "") + (fsActive && fsFallback ? " fs-fallback" : "")}
+        id="missionShell"
+        ref={shellRef}
+      >
       <div className="gameWrap">
         <canvas id="game3d" ref={canvasRef}></canvas>
         <div className="hud" id="hudCoins">
@@ -588,8 +657,28 @@ export default function MissionCard() {
         <div className="hud" id="hudHearts">
           {hearts > 0 ? "❤️".repeat(hearts) : "💔"}
         </div>
-        {overlay && <div id="gameOverlay">{overlay}</div>}
+        {mode === "complete" && fsActive ? (
+          <div className="fsComplete" id="fsComplete">
+            <div className="fsCompleteText">{successMsg(earned)}</div>
+            <div className="fsCompleteBtns">
+              <button className="goldBtn" id="fsAgainBtn" onClick={startMission}>
+                🔁 Ek aur mission
+              </button>
+              <button className="ghost" id="fsCloseBtn" onClick={exitFullscreen}>
+                ✕ Band karo
+              </button>
+            </div>
+          </div>
+        ) : (
+          overlay && <div id="gameOverlay">{overlay}</div>
+        )}
+        {fsActive && msg && mode === "playing" && <div className="fsToast">{msg}</div>}
       </div>
+      {fsActive && (
+        <button className="fsExit" id="fsExit" onClick={exitFullscreen}>
+          ✕ Band karo
+        </button>
+      )}
       <div className="reps">
         {REP_CARDS.map((card) => {
           const count = reps[card.kind];
@@ -618,7 +707,7 @@ export default function MissionCard() {
           🔄 Shoulder-roll<small>R key</small>
         </button>
       </div>
-      <div className="row" style={{ marginTop: 12 }}>
+      <div className="row missionBtnRow" style={{ marginTop: 12 }}>
         <button
           className="goldBtn"
           id="missionBtn"
@@ -635,33 +724,42 @@ export default function MissionCard() {
         📷 Camera mode (hands only): hath ke gestures MediaPipe se browser ke andar count honge —
         keyboard/buttons hamesha kaam karte hain, camera optional hai.
       </p>
-      <div className="row" style={{ marginTop: 10 }}>
-        <button className="ghost" id="camBtn" onClick={toggleCamera}>
-          {camActive ? CAM_STOP_LABEL : CAM_START_LABEL}
-        </button>
+      <div className="camDock" id="camDock">
+        <div className="row fsCamBtnRow" style={{ marginTop: 10 }}>
+          <button className="ghost" id="camBtn" onClick={toggleCamera}>
+            {fsActive
+              ? camActive
+                ? "⏹️ Camera band karo"
+                : "📷 Camera on karo"
+              : camActive
+                ? CAM_STOP_LABEL
+                : CAM_START_LABEL}
+          </button>
+        </div>
+        <div className={"camWrap" + (camOpen ? " show" : "")} id="camWrap">
+          <div className="camStage">
+            <video id="camVideo" ref={camVideoRef} autoPlay playsInline muted></video>
+            <canvas id="camSkeleton" ref={skeletonRef} width={640} height={480}></canvas>
+            <div className={"camFeedback" + (feedback ? " show" : "")} id="camFeedback">
+              {feedback}
+            </div>
+          </div>
+          <p className="note" id="camNote">
+            {camNote}
+          </p>
+          <p className="note camStatus" id="camStatus" style={{ color: "var(--mut)", fontSize: 12 }}>
+            Hath detected: {handDetected ? "haan" : "nahi"} · Gesture: {handGesture ?? "—"}
+            {handGuidance ? ` — ${handGuidance}` : ""}
+          </p>
+          <p className="note handGuide" id="handGuide">
+            {HAND_GUIDE_TEXT}
+          </p>
+        </div>
       </div>
       <p className="note" id="camPrivacy">
         🔒 Privacy: camera processing sirf is browser ke andar hoti hai — video record ya upload nahi hoti
         aur device se bahar nahi jati. Camera band karte hi stream ruk jati hai.
       </p>
-      <div className={"camWrap" + (camOpen ? " show" : "")} id="camWrap">
-        <div className="camStage">
-          <video id="camVideo" ref={camVideoRef} autoPlay playsInline muted></video>
-          <canvas id="camSkeleton" ref={skeletonRef} width={640} height={480}></canvas>
-          <div className={"camFeedback" + (feedback ? " show" : "")} id="camFeedback">
-            {feedback}
-          </div>
-        </div>
-        <p className="note" id="camNote">
-          {camNote}
-        </p>
-        <p className="note camStatus" id="camStatus" style={{ color: "var(--mut)", fontSize: 12 }}>
-          Hath detected: {handDetected ? "haan" : "nahi"} · Gesture: {handGesture ?? "—"}
-          {handGuidance ? ` — ${handGuidance}` : ""}
-        </p>
-        <p className="note handGuide" id="handGuide">
-          {HAND_GUIDE_TEXT}
-        </p>
       </div>
     </section>
   );

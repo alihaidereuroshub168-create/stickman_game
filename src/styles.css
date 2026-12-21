@@ -39,6 +39,48 @@ input,select{width:100%;margin:6px 0 12px;padding:12px;border-radius:12px;border
 .row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1}
 #game3d{width:100%;height:320px;border-radius:16px;background:linear-gradient(180deg,#16204a,#0e1430 70%);display:block;border:1px solid var(--line)}
 .gameWrap{position:relative}
+.missionShell{position:relative}
+body.fs-lock{overflow:hidden}
+/* full screen mission (native Fullscreen API, or fixed overlay fallback) */
+.missionShell.is-fs{position:relative;display:flex;flex-direction:column;overflow:hidden;background:#0b1020}
+.missionShell.is-fs.fs-fallback{position:fixed;inset:0;z-index:1000}
+.missionShell:fullscreen{display:flex;flex-direction:column;overflow:hidden;background:#0b1020}
+.missionShell.is-fs .gameWrap{flex:1;min-height:0}
+.missionShell.is-fs #game3d{height:100%;border:0;border-radius:0}
+.missionShell.is-fs #gameOverlay{border-radius:0}
+.missionShell.is-fs #hudHearts{top:54px;right:12px}
+.missionShell.is-fs #hudCoins{top:96px;left:auto;right:12px}
+.missionShell.is-fs .missionBtnRow,.missionShell.is-fs .msg,.missionShell.is-fs > .note{display:none}
+.missionShell.is-fs .fsExit{position:absolute;top:12px;right:12px;z-index:9;background:rgba(11,16,32,.8);border:1px solid rgba(255,255,255,.3);color:#fff;font-weight:800;font-size:13px;padding:8px 14px;border-radius:99px;cursor:pointer}
+.missionShell.is-fs .fsExit:hover{background:rgba(239,68,68,.85)}
+.missionShell.is-fs .reps{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);width:min(720px,calc(100% - 20px));margin:0;gap:6px;z-index:6}
+.missionShell.is-fs .rep{padding:6px 4px;font-size:10px;background:rgba(16,23,54,.85)}
+.missionShell.is-fs .rep b{font-size:13px;margin-top:0}
+.missionShell.is-fs .controls{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(720px,calc(100% - 20px));margin:0;gap:6px;z-index:6}
+.missionShell.is-fs .controls button{padding:8px 4px;font-size:11px;border-radius:10px;background:rgba(16,23,54,.9)}
+.missionShell.is-fs .controls small{display:none}
+.missionShell.is-fs .camDock{position:absolute;top:12px;left:12px;width:clamp(260px,22vw,320px);margin:0;padding:8px;z-index:8;background:rgba(11,16,32,.86);border:1px solid rgba(255,255,255,.28);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.missionShell.is-fs .camDock .fsCamBtnRow{margin-top:0}
+.missionShell.is-fs .camDock #camBtn{font-size:11px;padding:8px 6px}
+.missionShell.is-fs .camDock .camStage{border-radius:10px;border:1px solid rgba(255,255,255,.18)}
+.missionShell.is-fs .camDock #camNote{font-size:10px;margin:6px 0 0;line-height:1.4}
+.missionShell.is-fs .camDock .camStatus{font-size:10px!important;margin:4px 0 0;line-height:1.4}
+.missionShell.is-fs .camDock .handGuide{font-size:10px;margin:4px 0 0;line-height:1.4}
+.missionShell.is-fs .fsToast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(560px,90vw);background:rgba(11,16,32,.88);border:1px solid rgba(52,211,153,.55);color:#fff;font-weight:600;font-size:13px;line-height:1.5;padding:10px 14px;border-radius:12px;z-index:7;text-align:center}
+.missionShell.is-fs .fsComplete{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;background:rgba(11,16,32,.66);color:#fff;font-weight:700;font-size:15px;line-height:1.6;z-index:7}
+.missionShell.is-fs .fsCompleteText{max-width:640px}
+.missionShell.is-fs .fsCompleteBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.missionShell.is-fs .fsCompleteBtns button{flex:0 0 auto;padding:12px 18px}
+@media(max-width:560px){
+  .missionShell.is-fs .controls{grid-template-columns:repeat(2,1fr);bottom:8px}
+  .missionShell.is-fs .reps{bottom:120px;grid-template-columns:repeat(4,1fr)}
+  .missionShell.is-fs .camDock{width:38vw;padding:6px}
+}
+@media (max-height:420px) and (orientation:landscape){
+  .missionShell.is-fs .reps{display:none}
+  .missionShell.is-fs .controls{bottom:6px}
+  .missionShell.is-fs .camDock{width:clamp(180px,30vw,260px)}
+}
 .controls{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}
 @media(max-width:560px){.controls{grid-template-columns:repeat(2,1fr)}}
 .controls button{padding:14px 6px;font-size:13px}

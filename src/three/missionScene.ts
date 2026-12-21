@@ -419,7 +419,19 @@ export function buildMission(canvas: HTMLCanvasElement, hooks: MissionHooks): Mi
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    const aspect = w / h;
+    camera.aspect = aspect;
+    if (aspect < 1.1) {
+      // Full screen on a tall phone screen: widen the view and shift it toward the runner
+      // so the player stays in frame (desktop/landscape framing is unchanged).
+      camera.fov = 70;
+      camera.position.set(-0.8, 4.4, 10.5);
+      camera.lookAt(-1.7, 1.5, 0);
+    } else {
+      camera.fov = 46;
+      camera.position.set(1.6, 4.4, 10.5);
+      camera.lookAt(0.4, 1.5, 0);
+    }
     camera.updateProjectionMatrix();
   }
 
